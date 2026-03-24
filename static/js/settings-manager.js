@@ -26,6 +26,9 @@ window.logger = logger;
 /**
  * KeyboardManager - handles keyboard shortcuts with configurable hotkeys
  */
+// Browser detection for shortcut defaults
+const isFirefox = navigator.userAgent.toLowerCase().includes('firefox');
+
 class KeyboardManager {
   constructor(settings) {
     this.settings = settings;
@@ -201,7 +204,7 @@ class SettingsManager {
       // Modifiers: meta (Cmd/Ctrl), shift, alt
       // Note: meta represents both Cmd (Mac) and Ctrl (Windows/Linux)
       hotkey_save: 'meta+s',
-      hotkey_paste_code: 'meta+shift+p',
+      hotkey_paste_code: isFirefox ? 'meta+shift+l' : 'meta+shift+p',
       hotkey_toggle_toolbar: 'meta+shift+o',
       hotkey_clear_format: 'meta+shift+k',
       hotkey_toggle_spellcheck: 'meta+shift+0',
@@ -215,6 +218,10 @@ class SettingsManager {
       const stored = localStorage.getItem(this.storageKey);
       if (stored) {
         const parsed = JSON.parse(stored);
+        // Firefox: don't let a non-Firefox default override the browser-specific default
+        if (isFirefox && parsed.hotkey_paste_code && parsed.hotkey_paste_code !== this.getDefaults().hotkey_paste_code) {
+          delete parsed.hotkey_paste_code;
+        }
         // Merge with defaults to handle new settings
         return { ...this.getDefaults(), ...parsed };
       }
@@ -315,7 +322,14 @@ class SettingsManager {
       }
 
       const serverSettings = await response.json();
-      
+
+      // Firefox uses a different default for paste_code because meta+shift+p
+      // opens a private window. If the server still has the non-Firefox default,
+      // the user never customized it — keep the Firefox-specific default.
+      if (isFirefox && serverSettings.hotkey_paste_code && serverSettings.hotkey_paste_code !== this.getDefaults().hotkey_paste_code) {
+        delete serverSettings.hotkey_paste_code;
+      }
+
       // Server is source of truth for cross-device sync.
       // Merge: defaults < local < server (server wins for cross-device)
       const before = { ...this.settings };
